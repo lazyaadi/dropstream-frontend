@@ -50,6 +50,7 @@ const Navbar = ({
   setShowMobileMenu,
   soundEnabled,
   onToggleSound,
+  mentionsUnread = 0,
 }) => {
   const initial = String(userName || "?").charAt(0).toUpperCase();
 
@@ -100,6 +101,14 @@ const Navbar = ({
               <History size={14} />
               <span className="hidden lg:inline">Log</span>
               {!isPro && <LockBadge />}
+              {isPro && mentionsUnread > 0 && (
+                <span
+                  className="min-w-[16px] h-4 px-1 rounded-full bg-red-500 text-white text-[9px] font-bold leading-4 text-center"
+                  aria-label={`${mentionsUnread} unread mentions`}
+                >
+                  {mentionsUnread > 9 ? "9+" : mentionsUnread}
+                </span>
+              )}
             </button>
             <button
               onClick={() => setShowMembers((v) => !v)}

@@ -26,6 +26,7 @@ const MobileMenu = ({
   soundEnabled,
   onDeleteWorkspace,
   onToggleSound,
+  mentionsUnread = 0,
 }) => {
   const T = theme === "light" ? {
     bg: "bg-gray-50",
@@ -174,6 +175,14 @@ const MobileMenu = ({
               >
                 <div className={`p-2.5 rounded-xl ${T.iconBg}`}><History size={18} /></div>
                 <p className={`flex-1 text-left text-[13.5px] font-medium ${T.text}`}>History</p>
+                {isPro && mentionsUnread > 0 && (
+                  <span
+                    className="min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 text-white text-[10px] font-bold leading-[18px] text-center"
+                    aria-label={`${mentionsUnread} unread mentions`}
+                  >
+                    {mentionsUnread > 9 ? "9+" : mentionsUnread}
+                  </span>
+                )}
                 <ChevronRight size={16} className={T.subText} />
               </button>
 

@@ -266,6 +266,7 @@ import Navbar from "./components/ui/Navbar.jsx";
 import AIFab from "./components/ui/AIFab.jsx";
 import MobileMenu from "./components/ui/MobileMenu.jsx";
 import TypingIndicator from "./components/ui/TypingIndicator.jsx";
+import { buildMentionIndex } from "./lib/mentions.js";
 
 
 const ErrorBoundary = ({ children }) => {
@@ -381,6 +382,7 @@ function AppInner() {
   const [onlineUsers, setOnlineUsers] = useState([]);
   const [members, setMembers]         = useState([]);
   const [history, setHistory]         = useState([]);
+const [mentions, setMentions]       = useState({ unread: 0, items: [] });
   const [role, setRole]               = useState("member");
   const [error, setError]             = useState("");
   const [userTaskCount, setUserTaskCount] = useState(0);
@@ -939,6 +941,7 @@ function AppInner() {
     });
 
     socket.on("session_expired", () => {
+      setMentions({ unread: 0, items: [] });
       localStorage.removeItem(SESSION_KEY);
       localStorage.removeItem(WORKSPACE_SESSION_KEY);
       setAutoJoining(false);
@@ -1051,6 +1054,10 @@ function AppInner() {
 
     socket.on("typing_clear", ({ name }) => setTypers(prev => prev.filter(t => t.name !== name)));
 
+    socket.on("mentions_update", ({ unread, items } = {}) => {
+      setMentions({ unread: Number(unread) || 0, items: Array.isArray(items) ? items : [] });
+    });
+
     socket.on("reconnect", () => {
       const ws = localStorage.getItem(WORKSPACE_SESSION_KEY);
       if (ws) {
@@ -1068,7 +1075,7 @@ function AppInner() {
         "task_count_update", "task_limit_reached", "pro_activated", "load_workspace",
         "session_ticket", "session_expired",
         "receive_update", "users_update", "members_update", "history_update",
-        "history_cleared", "pro_activate_error", "pro_deactivated", "pro_deactivate_error",
+        "history_cleared", "mentions_update", "pro_activate_error", "pro_deactivated", "pro_deactivate_error",
         "error_msg", "permission_denied", "task_field_truncated", "task_image_rejected", "kicked", "typing_update", "typing_clear", "reconnect",  "set_password_success", "set_password_error",
       ];
 
@@ -1203,6 +1210,7 @@ function AppInner() {
     setOnlineUsers([]);
     setMembers([]);
     setHistory([]);
+    setMentions({ unread: 0, items: [] });
     setShowHistory(false);
     setShowMembers(false);
     setShowOnlineUsers(false);
@@ -1371,6 +1379,24 @@ const handleDragEnd = ({ active, over }) => {
   const progress = total ? Math.round((done / total) * 100) : 0;
   const otherTypers = typers.filter(t => t.name !== displayName);
   const effectiveIsPro = isPro || proHydrating;
+  const mentionIndex = useMemo(() => (effectiveIsPro ? buildMentionIndex(displayMembers) : []), [effectiveIsPro, displayMembers]);
+  const [highlightTaskId, setHighlightTaskId] = useState(null);
+  const markMentionsRead = useCallback(() => {
+    if (workspaceName) socket.emit("mentions_mark_read", { workspaceName });
+  }, [workspaceName]);
+  const jumpToMention = useCallback((taskId) => {
+    if (!taskId) return;
+    setShowHistory(false);
+    setShowMobileMenu(false);
+    setSearchQ("");
+    setTimeout(() => {
+      const el = document.querySelector(`[data-task-id="${taskId}"]`);
+      if (!el) { addToast("That task no longer exists", "warn"); return; }
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+      setHighlightTaskId(taskId);
+      setTimeout(() => setHighlightTaskId(null), 3000);
+    }, 150);
+  }, [addToast]);
   const limit = effectiveIsPro ? PRO_TASK_LIMIT : FREE_TASK_LIMIT;
   const proExpiryLabel = useMemo(() => {
     if (!proExpiresAt) return "";
@@ -1857,11 +1883,11 @@ return (
             }}
           />
         )}
-        {showAdd && <AddTaskModal key="add-task-modal" onAdd={addTask} onClose={() => setShowAdd(false)} theme={theme} isPro={effectiveIsPro} onUpgrade={() => setShowProModal(true)} />}
+        {showAdd && <AddTaskModal key="add-task-modal" onAdd={addTask} onClose={() => setShowAdd(false)} theme={theme} isPro={effectiveIsPro} onUpgrade={() => setShowProModal(true)} members={displayMembers} userEmail={userEmail} userName={displayName} />}
         {showProModal && <ProModal key="pro-modal" isPro={effectiveIsPro} onClose={() => setShowProModal(false)} onActivatePin={handleProActivated} userEmail={userEmail} theme={theme} proExpiresAt={proExpiresAt} />}
                {activateProModal}
         {deleteConfirmation.show && <DeleteWorkspaceModal key="delete-ws-modal" wsName={workspaceName} input={deleteConfirmation.input} onChange={(input) => setDeleteConfirmation(prev => ({ ...prev, input }))} onConfirm={handleConfirmDelete} onCancel={() => setDeleteConfirmation({ show: false, input: "" })} theme={theme} />}
-        {showHistory && <HistoryPanel key="history-panel" history={history} isPro={effectiveIsPro} onClose={() => setShowHistory(false)} onUpgrade={openUpgradeProModal} onClearHistory={() => socket.emit("clear_history", { workspaceName })} theme={theme} />}
+        {showHistory && <HistoryPanel key="history-panel" history={history} isPro={effectiveIsPro} onClose={() => setShowHistory(false)} onUpgrade={openUpgradeProModal} onClearHistory={() => socket.emit("clear_history", { workspaceName })} theme={theme} mentions={mentions} onMarkMentionsRead={markMentionsRead} onJumpToMention={jumpToMention} />}
         {showAI && <AIChatPanel key="ai-panel" onClose={() => setShowAI(false)} theme={theme} serverUrl={SERVER_URL} workspaceName={workspaceName} userEmail={userEmail} isPro={effectiveIsPro} />}
         {showMembers && <MembersPanel key="members-panel" members={displayMembers} onlineUsers={onlineUsers} onClose={() => setShowMembers(false)} isPro={effectiveIsPro} onUpgrade={openUpgradeProModal} theme={theme} />}
         {showOnlineUsers && (
@@ -1938,6 +1964,7 @@ return (
         setShowMobileMenu={setShowMobileMenu}
         soundEnabled={soundEnabled}
         onToggleSound={() => setSoundEnabled(v => !v)}
+        mentionsUnread={mentions.unread}
       />
 
       {showMobileMenu && (
@@ -1971,6 +1998,7 @@ return (
           setIsMenuOpen={setShowMobileMenu}
           soundEnabled={soundEnabled}
           onToggleSound={() => setSoundEnabled(v => !v)}
+          mentionsUnread={mentions.unread}
         />
       )}
 
@@ -2056,6 +2084,8 @@ return (
                    isLoading={boardHydrating && colTasks.length === 0}
                   onDelete={deleteTask} role={role}  isPro={effectiveIsPro} theme={theme}
                   onUpgrade={() => setShowProModal(true)}
+                  mentionIndex={mentionIndex}
+                  highlightTaskId={highlightTaskId}
                 />
               );
             })}   
