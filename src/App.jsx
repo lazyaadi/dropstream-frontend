@@ -382,7 +382,7 @@ function AppInner() {
   const [onlineUsers, setOnlineUsers] = useState([]);
   const [members, setMembers]         = useState([]);
   const [history, setHistory]         = useState([]);
-const [mentions, setMentions]       = useState({ unread: 0, items: [] });
+    const [mentions, setMentions]       = useState({ unread: 0, items: [] });
   const [role, setRole]               = useState("member");
   const [error, setError]             = useState("");
   const [userTaskCount, setUserTaskCount] = useState(0);
